@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no,viewport-fit=cover">
+<!-- PWA Meta -->
+<meta name="theme-color" content="#4A90D9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LifeBoard">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%234A90D9'/><text x='50' y='68' font-size='55' text-anchor='middle' fill='white'>📋</text></svg>">
+<link rel="manifest" href="manifest.json">
+<title>LifeBoard - 个人生活管理面板</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js">
+</script>
+<style>
+/* ===== CSS Variables ===== */
+:root{
+  --primary:#4A90D9;--primary-light:#7AB4F0;--danger:#E74C3C;--success:#27AE60;
+  --warning:#F39C12;--bg:#f5f6fa;--surface:#fff;--text:#1a1a2e;--text2:#64748b;
+  --border:#e2e8f0;--radius:10px;--radius-sm:6px;--shadow:0 2px 8px rgba(0,0,0,.06);
+  --shadow-lg:0 8px 30px rgba(0,0,0,.12);--font:system-ui,-apple-system,"Microsoft YaHei",sans-serif;
+  --nav-h:60px;--header-h:48px;--transition:0.2s ease;--sidebar-w:220px;
+}
+/* ===== Reset ===== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:15px;overflow:hidden;height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);height:100%;overflow:hidden}
+input,select,textarea,button{font-family:inherit;font-size:.93rem}
+input,select,textarea{border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;background:var(--surface);color:var(--text);outline:none;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--primary)}
+button{cursor:pointer;border:none;border-radius:var(--radius-sm);padding:10px 18px;font-weight:500;transition:all var(--transition)}
+textarea{resize:vertical;min-height:70px}
+.hidden{display:none!important}
+
+/* ===== App Shell ===== */
+#app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+#header{height:var(--header-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;flex-shrink:0;z-index:10}
+#header h1{font-size:1.1rem;font-weight:700;flex:1}
+#header .header-date{font-size:.8rem;color:var(--text2)}
+#main-content{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:16px;padding-bottom:calc(var(--nav-h) + 24px)}
+.tab-pane{display:none}
+.tab-pane.active{display:block;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+/* ===== Bottom Nav ===== */
+#bottom-nav{position:fixed;bottom:0;left:0;right:0;height:var(--nav-h);background:var(--surface);border-top:1px solid var(--border);display:flex;z-index:100;padding-bottom:env(safe-area-inset-bottom,0)}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text2);font-size:.68rem;cursor:pointer;transition:all var(--transition);-webkit-tap-highlight-color:transparent}
+.nav-item.active{color:var(--primary);font-weight:600}
+.nav-item .nav-icon{font-size:1.3rem;transition:transform var(--transition)}
+.nav-item.active .nav-icon{transform:scale(1.15)}
+.nav-item:active{opacity:.7}
+
+/* ===== Sub Tabs ===== */
+.sub-tabs{display:flex;gap:4px;margin-bottom:14px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.sub-tabs button{padding:7px 16px;border-radius:20px;background:var(--surface);border:1px solid var(--border);font-size:.82rem;white-space:nowrap;flex-shrink:0;color:var(--text)}
+.sub-tabs button.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+/* ===== Cards ===== */
+.card{background:var(--surface);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:12px}
+.card h3{font-size:.95rem;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+
+/* ===== Buttons ===== */
+.btn{padding:8px 18px;border-radius:var(--radius-sm);font-size:.85rem;display:inline-flex;align-items:center;gap:5px}
+.btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{filter:brightness(1.1)}
+.btn-success{background:var(--success);color:#fff}.btn-danger{background:var(--danger);color:#fff}
+.btn-warning{background:var(--warning);color:#fff}
+.btn-outline{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn-outline:hover{background:var(--bg)}
+.btn-sm{padding:5px 12px;font-size:.78rem}.btn-xs{padding:3px 8px;font-size:.72rem}
+.btn-block{width:100%;justify-content:center}
+
+/* ===== Plan List (Home) ===== */
+.plan-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--radius-sm);margin-bottom:6px;transition:all var(--transition);background:var(--bg)}
+.plan-item.overdue{border-left:3px solid var(--danger);background:#fef2f2}
+.plan-item.completed{opacity:.5}
+.plan-item.completed .plan-title{text-decoration:line-through}
+.plan-item input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary);flex-shrink:0}
+.plan-title{flex:1;font-size:.88rem;font-weight:500}
+.plan-time{font-size:.78rem;color:var(--text2);flex-shrink:0}
+.plan-badge{font-size:.68rem;padding:2px 6px;border-radius:8px;font-weight:600;flex-shrink:0}
+.badge-overdue{background:#fecaca;color:#991b1b}
+.badge-today{background:#dbeafe;color:#1e40af}
+.badge-done{background:#bbf7d0;color:#166534}
+
+/* ===== Timer ===== */
+.timer-circle{width:140px;height:140px;border-radius:50%;border:6px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;margin:16px auto;transition:all var(--transition)}
+.timer-circle.running{border-color:var(--danger);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,.4)}50%{box-shadow:0 0 0 16px rgba(231,76,60,0)}}
+.timer-display{font-size:1.8rem;font-weight:700;font-variant-numeric:tabular-nums}
+.timer-label{font-size:.75rem;color:var(--text2);margin-top:2px}
+
+/* ===== Category Chips ===== */
+.cat-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cat-chip{padding:6px 14px;border-radius:20px;font-size:.8rem;cursor:pointer;border:2px solid transparent;transition:all var(--transition);color:#fff;font-weight:500}
+.cat-chip:not(.selected){opacity:.55}.cat-chip.selected{opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+
+/* ===== Calendar Grid ===== */
+.cal-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:12px}
+.cal-nav button{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 10px;font-size:.85rem;color:var(--text)}
+.cal-nav .cal-title{font-weight:700;font-size:1rem;min-width:120px;text-align:center}
+.cal-view-toggle{display:flex;gap:4px;margin-bottom:10px}
+.cal-view-toggle button{padding:5px 14px;border-radius:15px;font-size:.78rem;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.cal-view-toggle button.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal-hdr{text-align:center;font-size:.72rem;font-weight:700;color:var(--text2);padding:4px 0}
+.cal-cell{aspect-ratio:1;border-radius:var(--radius-sm);padding:3px;cursor:pointer;font-size:.78rem;transition:all var(--transition);display:flex;flex-direction:column;align-items:center;gap:1px;border:2px solid transparent;background:var(--surface);min-height:40px}
+.cal-cell:hover{background:var(--bg)}
+.cal-cell.today{border-color:var(--primary);box-shadow:0 0 0 2px rgba(74,144,217,.2)}
+.cal-cell.other{opacity:.3}
+.cal-dots{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+.cal-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+/* ===== Week View ===== */
+.week-grid{display:grid;grid-template-columns:50px repeat(7,1fr);gap:2px;font-size:.72rem}
+.week-hour{text-align:right;padding:4px 4px 4px 0;color:var(--text2);font-size:.68rem}
+.week-cell{border-radius:2px;min-height:20px;padding:2px}
+.week-cell.has-event{font-size:.65rem;color:#fff;padding:2px 3px;border-radius:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* ===== Day Detail Sheet ===== */
+.sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:flex-end;animation:fadeIn .2s ease}
+.sheet-overlay.hidden{display:none}
+.sheet{background:var(--surface);border-radius:16px 16px 0 0;width:100%;max-height:80vh;overflow-y:auto;padding:20px;animation:slideUp .25s ease}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.sheet-handle{width:36px;height:4px;background:#ccc;border-radius:2px;margin:0 auto 14px}
+
+/* ===== Stats ===== */
+.stats-period{display:flex;gap:4px;margin-bottom:14px}
+.stats-period button{padding:6px 14px;border-radius:15px;font-size:.78rem;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.stats-period button.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.chart-wrap{position:relative;width:100%;max-height:280px;margin-bottom:16px}
+.chart-wrap canvas{width:100%!important}
+.timeline-canvas{width:100%;height:480px;border-radius:var(--radius-sm);background:var(--surface);cursor:pointer}
+.summary-row{display:flex;justify-content:space-around;text-align:center;margin-bottom:16px;flex-wrap:wrap;gap:8px}
+.summary-item{font-size:.85rem}.summary-item strong{display:block;font-size:1.3rem}
+
+/* ===== Diary ===== */
+.diary-layout{display:flex;flex-direction:column;gap:12px}
+.diary-editor{min-height:250px;font-size:.9rem;line-height:1.6;padding:14px;border-radius:var(--radius);border:1px solid var(--border)}
+.diary-sidebar{background:var(--bg);border-radius:var(--radius);padding:14px;font-size:.82rem}
+.diary-sidebar h4{font-size:.85rem;margin-bottom:8px}
+.diary-saved{color:var(--success);font-size:.75rem;text-align:right;margin-top:4px}
+.pwd-input{max-width:300px;text-align:center;font-size:1.2rem;letter-spacing:4px}
+
+/* ===== AI Planner ===== */
+.ai-plan-card{border:2px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:10px;cursor:pointer;transition:all var(--transition)}
+.ai-plan-card:hover{border-color:var(--primary-light)}
+.ai-plan-card.selected{border-color:var(--primary);background:#eff6ff}
+.ai-plan-card h4{font-size:.9rem;margin-bottom:4px}
+.ai-day-slot{font-size:.78rem;padding:3px 8px;background:var(--bg);border-radius:4px;margin:2px}
+
+/* ===== Modal ===== */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:300;display:flex;align-items:center;justify-content:center;animation:fadeIn .15s ease;padding:20px}
+.modal-overlay.hidden{display:none}
+.modal{background:var(--surface);border-radius:var(--radius);padding:22px;width:100%;max-width:480px;max-height:80vh;overflow-y:auto;box-shadow:var(--shadow-lg)}
+.modal h3{font-size:1rem;margin-bottom:14px}
+.modal .form-group{margin-bottom:12px}
+.modal .form-group label{display:block;font-size:.8rem;font-weight:600;color:var(--text2);margin-bottom:4px}
+.modal .form-row{display:flex;gap:8px}.modal .form-row>*{flex:1}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* ===== Toast ===== */
+#toast-ct{position:fixed;top:16px;right:16px;z-index:400;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.toast{padding:10px 18px;border-radius:var(--radius-sm);color:#fff;font-size:.85rem;font-weight:500;animation:slideIn .25s ease;pointer-events:auto}
+.toast.success{background:var(--success)}.toast.error{background:var(--danger)}.toast.info{background:var(--primary)}
+@keyframes slideIn{from{transform:translateX(120%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+/* ===== Settings ===== */
+.setting-section{background:var(--surface);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:12px}
+.setting-section h3{font-size:.9rem;margin-bottom:10px}
+.setting-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bg)}
+.setting-row:last-child{border-bottom:none}
+
+/* ===== Responsive: Desktop ===== */
+@media(min-width:768px){
+  #app{flex-direction:row}
+  #header{display:none}
+  #main-content{margin-left:var(--sidebar-w);padding:24px;padding-bottom:24px;height:100vh}
+  #bottom-nav{top:0;bottom:auto;left:0;width:var(--sidebar-w);height:100vh;flex-direction:column;border-right:1px solid var(--border);border-top:none;padding:20px 0;gap:4px}
+  .nav-item{flex-direction:row;justify-content:flex-start;padding:10px 20px;font-size:.82rem;gap:10px;width:100%}
+  .nav-item .nav-icon{font-size:1.2rem}
+  .cal-cell{min-height:70px;padding:6px;font-size:.85rem}
+  .sheet{max-width:500px;margin:0 auto;border-radius:16px}
+  .diary-layout{flex-direction:row}.diary-editor{flex:1}.diary-sidebar{width:260px;flex-shrink:0}
+}
+@media(min-width:1024px){
+  #main-content{max-width:1100px;margin-left:var(--sidebar-w)}
+}
+
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header"><h1>🏠 LifeBoard</h1><span class="header-date" id="headerDate"></span></div>
+  <nav id="bottom-nav">
+    <div class="nav-item active" data-tab="home"><span class="nav-icon">🏠</span>首页</div>
+    <div class="nav-item" data-tab="record"><span class="nav-icon">✍️</span>记录</div>
+    <div class="nav-item" data-tab="calendar"><span class="nav-icon">📅</span>日历</div>
+    <div class="nav-item" data-tab="stats"><span class="nav-icon">📊</span>统计</div>
+    <div class="nav-item" data-tab="settings"><span class="nav-icon">⚙️</span>设置</div>
+  </nav>
+  <main id="main-content">
+    <div class="tab-pane active" id="pane-home"></div>
+    <div class="tab-pane" id="pane-record"></div>
+    <div class="tab-pane" id="pane-calendar"></div>
+    <div class="tab-pane" id="pane-stats"></div>
+    <div class="tab-pane" id="pane-settings"></div>
+  </main>
+</div>
+<div class="modal-overlay hidden" id="modal"><div class="modal" id="modal-inner"></div></div>
+<div class="sheet-overlay hidden" id="sheet"><div class="sheet" id="sheet-inner"><div class="sheet-handle"></div></div></div>
+<div id="toast-ct"></div>
+<script>
+/* ============================================================
+   LifeBoard v1.0 — Full-featured Personal Life Dashboard
+   ============================================================ */
+
+// === CONFIG ===
+const DEFAULT_TIME_CATS = [
+  {id:'tc_work',name:'工作',color:'#4CAF50',icon:'💼',order:0},
+  {id:'tc_study',name:'学习',color:'#2196F3',icon:'📚',order:1},
+  {id:'tc_exercise',name:'锻炼',color:'#FF9800',icon:'🏃',order:2},
+  {id:'tc_leisure',name:'休闲',color:'#9C27B0',icon:'🎮',order:3},
+  {id:'tc_rest',name:'休息',color:'#607D8B',icon:'😴',order:4},
+  {id:'tc_other',name:'其他',color:'#9E9E9E',icon:'📌',order:5}
+];
+const DEFAULT_BILL_CATS = [
+  {id:'bc_meal',name:'正餐',color:'#FF6384',icon:'🍽️',order:0},
+  {id:'bc_snack',name:'零食',color:'#FFCE56',icon:'🍿',order:1},
+  {id:'bc_transport',name:'出行',color:'#36A2EB',icon:'🚗',order:2},
+  {id:'bc_social',name:'人情',color:'#9966FF',icon:'🎁',order:3},
+  {id:'bc_entertain',name:'娱乐',color:'#4BC0C0',icon:'🎬',order:4},
+  {id:'bc_medical',name:'医疗',color:'#FF9F40',icon:'💊',order:5},
+  {id:'bc_life',name:'生活',color:'#C9CBCF',icon:'🏠',order:6}
+];
+const DAY_NAMES=['日','一','二','三','四','五','六'];
+const PX='lb_';
+
+// === UTIL ===
+const U={
+  id(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6)},
+  today(){const d=new Date();return`${d.getFullYear()}-${U.p(d.getMonth()+1)}-${U.p(d.getDate())}`},
+  p(n){return String(n).padStart(2,'0')},
+  ds(d){return`${d.getFullYear()}-${U.p(d.getMonth()+1)}-${U.p(d.getDate())}`},
+  pd(s){const p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])},
+  dow(s){return U.pd(s).getDay()},
+  db(a,b){return Math.round((U.pd(b)-U.pd(a))/86400000)},
+  fd(s){const d=U.pd(s);return`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 周${DAY_NAMES[d.getDay()]}`},
+  fm(m){if(m<=0)return'0分钟';const h=Math.floor(m/60),r=m%60;return h>0?(r>0?`${h}h${r}m`:`${h}h`):`${r}m`},
+  t2m(t){const[p,q]=t.split(':');return parseInt(p)*60+parseInt(q)},
+  m2t(m){return U.p(Math.floor(m/60))+':'+U.p(m%60)},
+  dim(y,m){return new Date(y,m,0).getDate()},
+  esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML},
+  debounce(fn,t){let i;return function(...a){clearTimeout(i);i=setTimeout(()=>fn.apply(this,a),t)}}
+};
+
+// === STORE ===
+const S={
+  g(k){try{const v=localStorage.getItem(PX+k);return v?JSON.parse(v):null}catch(e){return null}},
+  s(k,v){localStorage.setItem(PX+k,JSON.stringify(v))},
+  r(k){localStorage.removeItem(PX+k)},
+  // user-scoped
+  uid(){return S.g('active_user_id')||''},
+  uk(k){return k+'_'+S.uid()},
+  gu(k,d){return S.g(S.uk(k))||d},
+  su(k,v){S.s(S.uk(k),v)},
+  // specific
+  users(){return S.g('users')||[]},
+  curUser(){const u=S.users();return u.find(x=>x.id===S.uid())||u[0]||null},
+  tc(){return S.gu('time_categories',[...DEFAULT_TIME_CATS])},
+  bc(){return S.gu('bill_categories',[...DEFAULT_BILL_CATS])},
+  tr(){return S.gu('time_records',[])},
+  bl(){return S.gu('bills',[])},
+  pl(){return S.gu('plans',[])},
+  tp(){return S.gu('templates',[])},
+  dy(){return S.gu('diaries',[])},
+  dpwd(){return S.gu('diary_pwd','')},
+  ai(){return S.gu('ai_plans',[])},
+  tm(){return S.gu('timer_state',null)},
+  allUserData(uid){
+    const d={};['time_categories','bill_categories','time_records','bills','plans','templates','diaries','diary_pwd','ai_plans','timer_state'].forEach(k=>{
+      d[k]=S.g(k+'_'+uid);
+    });return d;
+  }
+};
+
+// === STATE ===
+let ST={
+  tab:'home',subTab:'time',calYear:new Date().getFullYear(),calMonth:new Date().getMonth()+1,
+  calView:'month',selDate:U.today(),statsPeriod:'day',statsSub:'time',statsDate:U.today(),
+  statsYear:new Date().getFullYear(),statsMonth:new Date().getMonth()+1,
+  diaryUnlocked:false,diaryDate:U.today(),timerInterval:null,
+  chartInstances:{}
+};
+
+// === UI HELPERS ===
+function toast(msg,type='info'){
+  const c=document.getElementById('toast-ct');
+  const e=document.createElement('div');e.className='toast '+type;e.textContent=msg;
+  c.appendChild(e);setTimeout(()=>{e.style.opacity='0';e.style.transition='opacity .3s';setTimeout(()=>e.remove(),300)},2500);
+}
+function showModal(html){
+  document.getElementById('modal-inner').innerHTML=html;
+  document.getElementById('modal').classList.remove('hidden');
+}
+function hideModal(){document.getElementById('modal').classList.add('hidden')}
+function showSheet(html){
+  document.getElementById('sheet-inner').innerHTML='<div class="sheet-handle"></div>'+html;
+  document.getElementById('sheet').classList.remove('hidden');
+}
+function hideSheet(){document.getElementById('sheet').classList.add('hidden')}
+function switchTab(tab){
+  ST.tab=tab;
+  document.querySelectorAll('#bottom-nav .nav-item').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
+  const pane=document.getElementById('pane-'+tab);if(pane)pane.classList.add('active');
+  switch(tab){
+    case 'home':MH.render();break;case 'record':MR.render();break;
+    case 'calendar':MC.render();break;case 'stats':MS.render();break;
+    case 'settings':MSt.render();break;
+  }
+  document.getElementById('header').querySelector('h1').textContent=
+    {home:'🏠 LifeBoard',record:'✍️ 记录',calendar:'📅 日历',stats:'📊 统计',settings:'⚙️ 设置'}[tab]||'LifeBoard';
+  document.getElementById('headerDate').textContent=U.fd(U.today());
+}
+
+// === MODAL HELPERS ===
+document.getElementById('modal').addEventListener('click',function(e){if(e.target===this)hideModal()});
+document.getElementById('sheet').addEventListener('click',function(e){if(e.target===this)hideSheet()});
+
+// ============================================================
+// MODULE: HOME (提醒 + 今日概览)
+// ============================================================
+const MH={
+  render(){
+    const plans=S.pl(),today=U.today(),yesterday=U.pd(today);yesterday.setDate(yesterday.getDate()-1);
+    const ys=U.ds(yesterday);
+    const todayPlans=plans.filter(p=>p.date===today);
+    const overduePlans=plans.filter(p=>p.date===ys&&!p.completed);
+    const allPlans=[...overduePlans.map(p=>({...p,isOverdue:true})),...todayPlans.map(p=>({...p,isOverdue:false}))];
+    allPlans.sort((a,b)=>(a.completed-b.completed)||(a.time||'23:59').localeCompare(b.time||'23:59'));
+
+    // summary
+    const trs=S.tr().filter(r=>r.date===today);
+    const bls=S.bl().filter(b=>b.date===today);
+    const totalMin=trs.reduce((s,r)=>s+U.t2m(r.endTime)-U.t2m(r.startTime),0);
+    const totalSp=bls.reduce((s,b)=>s+(b.amount||0),0);
+
+    let h=`
+    <div class="summary-row">
+      <div class="summary-item">⏱️ 今日用时<br><strong>${U.fm(totalMin)}</strong></div>
+      <div class="summary-item">💰 今日支出<br><strong>¥${totalSp.toFixed(2)}</strong></div>
+      <div class="summary-item">📋 待完成<br><strong>${allPlans.filter(p=>!p.completed).length}</strong></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>📋 今日计划</h3><button class="btn btn-primary btn-sm" onclick="MH.addPlan()">+ 添加</button></div>
+      <div id="plan-list">`;
+    if(allPlans.length===0)h+=`<div style="text-align:center;color:var(--text2);padding:20px">✨ 今天没有计划，点击上方添加</div>`;
+    allPlans.forEach(p=>{
+      h+=`<div class="plan-item${p.isOverdue?' overdue':''}${p.completed?' completed':''}">
+        <input type="checkbox" ${p.completed?'checked':''} onchange="MH.toggle('${p.id}')">
+        <span class="plan-title">${U.esc(p.title)}</span>
+        <span class="plan-time">${p.time||'--:--'}</span>
+        ${p.isOverdue?`<span class="plan-badge badge-overdue">逾期</span>`:p.completed?`<span class="plan-badge badge-done">✓</span>`:''}
+        ${!p.completed?`<button class="btn btn-outline btn-xs" onclick="MH.defer('${p.id}')" title="延期到明天">⏩</button>`:''}
+      </div>`;
+    });
+    h+=`</div></div>
+    <div class="card" style="text-align:center">
+      <button class="btn btn-primary btn-block" onclick="ST.tab='settings';switchTab('settings');setTimeout(()=>MA.render(),200)">🤖 AI 智能规划</button>
+    </div>`;
+    document.getElementById('pane-home').innerHTML=h;
+  },
+  addPlan(editId){
+    let p={title:'',time:'',date:U.today()};
+    if(editId){const fp=S.pl().find(x=>x.id===editId);if(fp)p=fp}
+    showModal(`
+      <h3>${editId?'编辑':'添加'}计划</h3>
+      <div class="form-group"><label>标题</label><input id="apTitle" value="${U.esc(p.title)}" maxlength="100"></div>
+      <div class="form-row"><div class="form-group"><label>日期</label><input id="apDate" type="date" value="${p.date}"></div><div class="form-group"><label>时间</label><input id="apTime" type="time" value="${p.time||''}"></div></div>
+      <div class="modal-actions"><button class="btn btn-outline" onclick="hideModal()">取消</button><button class="btn btn-primary" onclick="MH.savePlan('${editId||''}')">保存</button></div>`);
+  },
+  savePlan(eid){
+    const data={title:document.getElementById('apTitle').value.trim(),date:document.getElementById('apDate').value,time:document.getElementById('apTime').value||null};
+    if(!data.title){toast('请输入标题','error');return}
+    const pls=S.pl();
+    if(eid){const i=pls.findIndex(x=>x.id===eid);if(i>=0){pls[i]={...pls[i],...data,updatedAt:new Date().toISOString()}}}
+    else{pls.push({id:U.id('pl_'),...data,completed:false,completedAt:null,source:'manual',templateId:null,deferredFrom:null,deferredCount:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()})}
+    S.su('plans',pls);hideModal();MH.render();toast('已保存','success');
+  },
+  toggle(pid){
+    const pls=S.pl();const p=pls.find(x=>x.id===pid);if(!p)return;
+    p.completed=!p.completed;p.completedAt=p.completed?new Date().toISOString():null;p.updatedAt=new Date().toISOString();
+    S.su('plans',pls);MH.render();
+  },
+  defer(pid){
+    const pls=S.pl();const p=pls.find(x=>x.id===pid);if(!p)return;
+    p.completed=true;p.completedAt=new Date().toISOString();p.updatedAt=new Date().toISOString();
+    const tom=U.pd(U.today());tom.setDate(tom.getDate()+1);
+    pls.push({...p,id:U.id('pl_'),date:U.ds(tom),completed:false,completedAt:null,deferredFrom:pid,deferredCount:(p.deferredCount||0)+1,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+    S.su('plans',pls);MH.render();toast('已延期到明天','info');
+  }
+};
+
+// ============================================================
+// MODULE: RECORD (时间记录 + 账单 + 计时器)
+// ============================================================
+const MR={
+  render(){
+    const sub=ST.subTab||'time';
+    let h=`<div class="sub-tabs">
+      <button class="${sub==='time'?'active':''}" onclick="ST.subTab='time';MR.render()">⏱️ 时间记录</button>
+      <button class="${sub==='bill'?'active':''}" onclick="ST.subTab='bill';MR.render()">💰 账单记录</button>
+    </div>`;
+    if(sub==='time')h+=MR.renderTime();else h+=MR.renderBill();
+    document.getElementById('pane-record').innerHTML=h;
+    if(sub==='time')MR.attachTimerEvents();
+  },
+  renderTime(){
+    const today=U.today(),trs=S.tr().filter(r=>r.date===today).sort((a,b)=>a.startTime.localeCompare(b.startTime));
+    const tm=S.tm();const running=tm&&tm.running;
+    let elapsed=0;
+    if(running){elapsed=Math.floor(((Date.now()-tm.startTimestamp)/1000))+(tm.accumulatedSeconds||0)}
+    const tcs=S.tc();
+    let h=`<div class="card" style="text-align:center">
+      <h3>⏱️ 快速计时器</h3>
+      <div class="timer-circle${running?' running':''}" id="timerCircle">
+        <div class="timer-display" id="timerDisplay">${MR.fmtElapsed(elapsed)}</div>
+        <div class="timer-label">${running?'计时中...':'准备就绪'}</div>
+      </div>
+      <div class="form-group"><label>分类</label><div class="cat-chips" id="timerCats">${tcs.map(c=>`<span class="cat-chip${(tm&&tm.categoryId===c.id?' selected':'')}" style="background:${c.color}" data-cid="${c.id}" onclick="MR.selectTimerCat('${c.id}')">${c.icon} ${c.name}</span>`).join('')}</div></div>
+      <div class="form-group"><input id="timerNotes" placeholder="备注（可选）" maxlength="200" value="${U.esc((tm&&tm.notes)||'')}"></div>
+      ${running?`<button class="btn btn-danger btn-block" onclick="MR.stopTimer()">⏹ 停止并保存</button>`:`<button class="btn btn-success btn-block" onclick="MR.startTimer()">▶ 开始计时</button>`}
+    </div>
+    <div class="card"><h3>📝 手动录入</h3>
+      <div class="form-row"><div class="form-group"><label>日期</label><input id="trDate" type="date" value="${today}"></div></div>
+      <div class="form-row"><div class="form-group"><label>开始</label><input id="trStart" type="time" value="09:00"></div><div class="form-group"><label>结束</label><input id="trEnd" type="time" value="10:00"></div></div>
+      <div class="form-group"><label>分类</label><select id="trCat">${tcs.map(c=>`<option value="${c.id}">${c.icon} ${c.name}</option>`).join('')}</select></div>
+      <div class="form-group"><input id="trNotes" placeholder="备注（可选）" maxlength="200"></div>
+      <button class="btn btn-primary btn-block" onclick="MR.saveManual()">💾 保存记录</button>
+    </div>
+    <div class="card"><h3>📋 今日记录</h3>`;
+    if(trs.length===0)h+=`<div style="color:var(--text2);text-align:center;padding:12px">暂无记录</div>`;
+    trs.forEach(r=>{
+      const c=tcs.find(x=>x.id===r.categoryId)||{name:'未知',color:'#999',icon:'📌'};
+      const dur=U.t2m(r.endTime)-U.t2m(r.startTime);
+      h+=`<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bg)">
+        <span style="background:${c.color};color:#fff;padding:2px 8px;border-radius:4px;font-size:.78rem">${r.startTime}-${r.endTime}</span>
+        <span style="flex:1">${c.icon} ${U.esc(r.title||c.name)}</span><span style="color:var(--text2);font-size:.82rem">${U.fm(dur)}</span>
+        <button class="btn btn-outline btn-xs" onclick="MR.deleteRec('${r.id}')">✕</button></div>`;
+    });
+    h+=`</div>`;
+    return h;
+  },
+  renderBill(){
+    const today=U.today(),bls=S.bl().filter(b=>b.date===today).sort((a,b)=>b.time.localeCompare(a.time));
+    const bcs=S.bc();
+    let h=`<div class="card"><h3>💳 记录支出</h3>
+      <div class="form-row"><div class="form-group"><label>日期</label><input id="blDate" type="date" value="${today}"></div><div class="form-group"><label>时间</label><input id="blTime" type="time" value="${new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}"></div></div>
+      <div class="form-row"><div class="form-group"><label>金额 (元)</label><input id="blAmt" type="number" placeholder="0.00" min="0" step="0.01"></div></div>
+      <div class="form-group"><label>分类</label><div class="cat-chips" id="billCats">${bcs.map(c=>`<span class="cat-chip" style="background:${c.color}" data-cid="${c.id}" onclick="MR.selectBillCat('${c.id}')">${c.icon} ${c.name}</span>`).join('')}</div></div>
+      <input type="hidden" id="blCatId" value="${bcs[0]?.id||''}">
+      <div class="form-group"><input id="blNotes" placeholder="备注（可选）" maxlength="200"></div>
+      <button class="btn btn-primary btn-block" onclick="MR.saveBill()">💾 保存账单</button>
+    </div>
+    <div class="card"><h3>📋 今日支出</h3>`;
+    const total=bls.reduce((s,b)=>s+(b.amount||0),0);
+    if(bls.length===0)h+=`<div style="color:var(--text2);text-align:center;padding:12px">暂无支出</div>`;
+    else h+=`<div style="text-align:center;font-weight:700;margin-bottom:8px">总计：¥${total.toFixed(2)}（${bls.length}笔）</div>`;
+    bls.forEach(b=>{
+      const c=bcs.find(x=>x.id===b.categoryId)||{name:'未知',color:'#999',icon:'📌'};
+      h+=`<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bg)">
+        <span style="background:${c.color};color:#fff;padding:2px 6px;border-radius:4px;font-size:.72rem">${c.icon} ${c.name}</span>
+        <span style="flex:1">${U.esc(b.notes||c.name)}</span><span>¥${(b.amount||0).toFixed(2)}</span><span style="color:var(--text2);font-size:.78rem">${b.time}</span>
+        <button class="btn btn-outline btn-xs" onclick="MR.deleteBill('${b.id}')">✕</button></div>`;
+    });
+    h+=`</div>`;
+    // init bill cat selection
+    setTimeout(()=>{const ce=document.querySelector('#billCats .cat-chip');if(ce)ce.classList.add('selected');document.getElementById('blCatId').value=ce?.dataset.cid||''},50);
+    return h;
+  },
+  // Timer
+  attachTimerEvents(){if(ST.timerInterval)return},
+  startTimer(){
+    const tcs=S.tc(),selCat=document.querySelector('#timerCats .cat-chip.selected');
+    const cid=selCat?selCat.dataset.cid:tcs[0].id;
+    const notes=document.getElementById('timerNotes')?.value||'';
+    S.su('timer_state',{running:true,startTimestamp:Date.now(),accumulatedSeconds:0,categoryId:cid,date:U.today(),notes});
+    ST.timerInterval=setInterval(()=>{
+      const tm=S.tm();if(!tm||!tm.running){clearInterval(ST.timerInterval);return}
+      const e=Math.floor((Date.now()-tm.startTimestamp)/1000);
+      const d=document.getElementById('timerDisplay');if(d)d.textContent=MR.fmtElapsed(e);
+      const c=document.getElementById('timerCircle');if(c)c.classList.add('running');
+      const l=document.querySelector('#timerCircle .timer-label');if(l)l.textContent='计时中...';
+    },500);
+  },
+  stopTimer(){
+    const tm=S.tm();if(!tm||!tm.running)return;
+    const elapsed=Math.floor((Date.now()-tm.startTimestamp)/1000)+(tm.accumulatedSeconds||0);
+    const endDate=new Date();const startDate=new Date(tm.startTimestamp);
+    const startTime=U.p(startDate.getHours())+':'+U.p(startDate.getMinutes());
+    const endTime=U.p(endDate.getHours())+':'+U.p(endDate.getMinutes());
+    const trs=S.tr();
+    trs.push({id:U.id('tr_'),date:tm.date||U.today(),startTime,endTime,categoryId:tm.categoryId,notes:tm.notes||'',source:'timer',templateId:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+    S.su('time_records',trs);S.su('timer_state',null);
+    if(ST.timerInterval){clearInterval(ST.timerInterval);ST.timerInterval=null}
+    toast(`已保存：${U.fm(Math.floor(elapsed/60))}`,'success');MR.render();
+  },
+  selectTimerCat(cid){document.querySelectorAll('#timerCats .cat-chip').forEach(c=>c.classList.toggle('selected',c.dataset.cid===cid))},
+  selectBillCat(cid){document.querySelectorAll('#billCats .cat-chip').forEach(c=>c.classList.toggle('selected',c.dataset.cid===cid));document.getElementById('blCatId').value=cid},
+  fmtElapsed(s){const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),se=s%60;return`${U.p(h)}:${U.p(m)}:${U.p(se)}`},
+  // Manual
+  saveManual(){
+    const date=document.getElementById('trDate').value,start=document.getElementById('trStart').value,end=document.getElementById('trEnd').value;
+    const cid=document.getElementById('trCat').value,notes=document.getElementById('trNotes').value.trim();
+    if(U.t2m(end)<=U.t2m(start)){toast('结束时间必须晚于开始时间','error');return}
+    const trs=S.tr();trs.push({id:U.id('tr_'),date,startTime:start,endTime:end,categoryId:cid,notes,source:'manual',templateId:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+    S.su('time_records',trs);toast('已保存','success');MR.render();
+  },
+  deleteRec(id){const trs=S.tr().filter(r=>r.id!==id);S.su('time_records',trs);MR.render();toast('已删除','info')},
+  // Bill
+  saveBill(){
+    const date=document.getElementById('blDate').value,time=document.getElementById('blTime').value;
+    const amt=parseFloat(document.getElementById('blAmt').value),cid=document.getElementById('blCatId').value;
+    const notes=document.getElementById('blNotes').value.trim();
+    if(!amt||amt<=0){toast('请输入有效金额','error');return}
+    const bls=S.bl();bls.push({id:U.id('bl_'),date,time,amount:amt,categoryId:cid,notes,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+    S.su('bills',bls);toast('账单已保存','success');MR.render();
+  },
+  deleteBill(id){const bls=S.bl().filter(b=>b.id!==id);S.su('bills',bls);MR.render();toast('已删除','info')}
+};
+
+// ============================================================
+// MODULE: CALENDAR (月/周视图 + 日详情)
+// ============================================================
+const MC={
+  render(){
+    let h=`<div class="cal-view-toggle">
+      <button class="${ST.calView==='month'?'active':''}" onclick="ST.calView='month';MC.render()">📆 月视图</button>
+      <button class="${ST.calView==='week'?'active':''}" onclick="ST.calView='week';MC.render()">📅 周视图</button>
+    </div>`;
+    if(ST.calView==='month')h+=MC.renderMonth();else h+=MC.renderWeek();
+    document.getElementById('pane-calendar').innerHTML=h;
+  },
+  getMonthData(y,m){
+    const dim=U.dim(y,m),data={},trs=S.tr(),bls=S.bl(),pls=S.pl(),tps=S.tp().filter(t=>t.isActive);
+    for(let d=1;d<=dim;d++){
+      const ds=`${y}-${U.p(m)}-${U.p(d)}`;
+      const dayTrs=trs.filter(r=>r.date===ds),dayBls=bls.filter(b=>b.date===ds),dayPls=pls.filter(p=>p.date===ds);
+      const cats=new Set();
+      dayTrs.forEach(r=>{const c=S.tc().find(x=>x.id===r.categoryId);if(c)cats.add(c.color)});
+      dayBls.forEach(b=>{const c=S.bc().find(x=>x.id===b.categoryId);if(c)cats.add(c.color)});
+      // template instances
+      tps.forEach(t=>{
+        if(ds>=t.weekStart&&ds<=t.weekEnd&&U.dow(ds)===t.dayOfWeek){const c=S.tc().find(x=>x.id===t.categoryId);if(c)cats.add(c.color)}
+      });
+      data[ds]={timeCount:dayTrs.length,billCount:dayBls.length,planCount:dayPls.length,totalSp:dayBls.reduce((s,b)=>s+(b.amount||0),0),cats:[...cats]};
+    }
+    return data;
+  },
+  renderMonth(){
+    const y=ST.calYear,m=ST.calMonth,today=U.today(),dim=U.dim(y,m),firstDow=new Date(y,m-1,1).getDay();
+    const data=MC.getMonthData(y,m);
+    let h=`<div class="cal-nav"><button onclick="ST.calMonth--;if(ST.calMonth<1){ST.calMonth=12;ST.calYear--}MC.render()">◀</button><span class="cal-title">${y}年${m}月</span><button onclick="ST.calMonth++;if(ST.calMonth>12){ST.calMonth=1;ST.calYear++}MC.render()">▶</button></div>
+    <div class="cal-grid">`;
+    DAY_NAMES.forEach(n=>h+=`<div class="cal-hdr">周${n}</div>`);
+    for(let i=0;i<firstDow;i++)h+=`<div class="cal-cell other"></div>`;
+    for(let d=1;d<=dim;d++){
+      const ds=`${y}-${U.p(m)}-${U.p(d)}`,dd=data[ds]||{cats:[],timeCount:0,billCount:0,totalSp:0};
+      h+=`<div class="cal-cell${ds===today?' today':''}" onclick="MC.showDay('${ds}')">
+        <span style="font-weight:600;font-size:.8rem">${d}</span>
+        <div class="cal-dots">${dd.cats.slice(0,3).map(c=>`<span class="cal-dot" style="background:${c}"></span>`).join('')}</div>
+        ${dd.totalSp>0?`<span style="font-size:.6rem;color:var(--text2)">¥${dd.totalSp.toFixed(0)}</span>`:''}
+      </div>`;
+    }
+    h+=`</div>`;
+    return h;
+  },
+  renderWeek(){
+    const today=U.pd(U.today()),start=new Date(today);start.setDate(start.getDate()-start.getDay());
+    const end=new Date(start);end.setDate(end.getDate()+6);
+    const trs=S.tr().filter(r=>r.date>=U.ds(start)&&r.date<=U.ds(end)),tcs=S.tc();
+    let h=`<div class="cal-nav"><button onclick="ST.calMonth--;MC.render()">◀</button><span class="cal-title">${U.ds(start)} ~ ${U.ds(end)}</span><button onclick="ST.calMonth++;MC.render()">▶</button></div>
+    <div class="week-grid"><div></div>`;
+    for(let i=0;i<7;i++){const d=new Date(start);d.setDate(d.getDate()+i);h+=`<div style="text-align:center;font-weight:700;font-size:.72rem">周${DAY_NAMES[i]}<br>${d.getMonth()+1}/${d.getDate()}</div>`}
+    for(let hr=0;hr<24;hr++){
+      h+=`<div class="week-hour">${U.p(hr)}:00</div>`;
+      for(let i=0;i<7;i++){const d=new Date(start);d.setDate(d.getDate()+i);const ds=U.ds(d);
+        const cellTrs=trs.filter(r=>r.date===ds&&U.t2m(r.startTime)>=hr*60&&U.t2m(r.startTime)<(hr+1)*60);
+        h+=`<div class="week-cell${cellTrs.length>0?' has-event':''}" style="${cellTrs.length>0?'background:'+(tcs.find(c=>c.id===cellTrs[0].categoryId)||{color:'#999'}).color:''}">${cellTrs.map(r=>U.esc(r.notes||(tcs.find(c=>c.id===r.categoryId)||{name:''}).name)).join(', ')}</div>`;
+      }
+    }
+    h+=`</div>`;
+    return h;
+  },
+  showDay(ds){
+    ST.selDate=ds;
+    const trs=S.tr().filter(r=>r.date===ds).sort((a,b)=>a.startTime.localeCompare(b.startTime));
+    const bls=S.bl().filter(b=>b.date===ds).sort((a,b)=>b.time.localeCompare(a.time));
+    const pls=S.pl().filter(p=>p.date===ds);
+    const tcs=S.tc(),bcs=S.bc();
+    const tps=S.tp().filter(t=>t.isActive&&ds>=t.weekStart&&ds<=t.weekEnd&&U.dow(ds)===t.dayOfWeek);
+    let h=`<h3>${U.fd(ds)}</h3>
+    <div class="card"><h3>📋 计划 (${pls.length})</h3>`;
+    pls.forEach(p=>{
+      h+=`<div class="plan-item${p.completed?' completed':''}" style="margin-bottom:4px"><input type="checkbox" ${p.completed?'checked':''} onchange="MH.toggle('${p.id}')"><span class="plan-title">${U.esc(p.title)}</span><span class="plan-time">${p.time||''}</span></div>`;
+    });
+    // template plans
+    tps.forEach(t=>{
+      h+=`<div class="plan-item" style="margin-bottom:4px;opacity:.8"><span>📋</span><span class="plan-title">${U.esc(t.name)}</span><span class="plan-time">${t.startTime}-${t.endTime}</span><span class="plan-badge" style="background:#e2e8f0;color:#64748b">模板</span></div>`;
+    });
+    h+=`<button class="btn btn-primary btn-sm btn-block" onclick="MH.addPlan();hideSheet()">+ 添加计划</button></div>
+    <div class="card"><h3>⏱️ 时间记录 (${trs.length})</h3>`;
+    trs.forEach(r=>{const c=tcs.find(x=>x.id===r.categoryId)||{name:'未知',color:'#999',icon:'📌'};const dur=U.t2m(r.endTime)-U.t2m(r.startTime);h+=`<div style="padding:4px 0;font-size:.85rem">${r.startTime}-${r.endTime} <span style="background:${c.color};color:#fff;padding:1px 6px;border-radius:3px;font-size:.75rem">${c.icon} ${c.name}</span> ${U.esc(r.notes||'')} · ${U.fm(dur)}</div>`});
+    h+=`</div>
+    <div class="card"><h3>💰 账单 (${bls.length})</h3>`;
+    const tsp=bls.reduce((s,b)=>s+(b.amount||0),0);
+    bls.forEach(b=>{const c=bcs.find(x=>x.id===b.categoryId)||{name:'未知',color:'#999',icon:'📌'};h+=`<div style="padding:4px 0;font-size:.85rem">${b.time} <span style="background:${c.color};color:#fff;padding:1px 6px;border-radius:3px;font-size:.75rem">${c.icon} ${c.name}</span> ${U.esc(b.notes||'')} · ¥${(b.amount||0).toFixed(2)}</div>`});
+    if(bls.length>0)h+=`<div style="text-align:right;font-weight:700;margin-top:4px">合计：¥${tsp.toFixed(2)}</div>`;
+    h+=`</div>`;
+    showSheet(h);
+  }
+};
+
+// ============================================================
+// MODULE: STATS (Chart.js + Canvas时间轴)
+// ============================================================
+const MS={
+  render(){
+    const sub=ST.statsSub||'time',period=ST.statsPeriod||'day';
+    let h=`<div class="sub-tabs">
+      <button class="${sub==='time'?'active':''}" onclick="ST.statsSub='time';MS.render()">⏱️ 时间统计</button>
+      <button class="${sub==='bill'?'active':''}" onclick="ST.statsSub='bill';MS.render()">💰 账单统计</button>
+    </div>`;
+    h+=`<div class="stats-period">
+      ${['day','week','month','year'].map(p=>`<button class="${period===p?'active':''}" onclick="ST.statsPeriod='${p}';MS.render()">${p==='day'?'日':p==='week'?'周':'月'}</button>`).join('')}
+    </div>`;
+    // date nav
+    if(period==='day')h+=`<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:12px"><button class="btn btn-outline btn-sm" onclick="MS.shiftDate(-1)">◀</button> ${U.fd(ST.statsDate)} <button class="btn btn-outline btn-sm" onclick="MS.shiftDate(1)">▶</button></div>`;
+    else if(period==='month')h+=`<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:12px"><button class="btn btn-outline btn-sm" onclick="MS.shiftMonth(-1)">◀</button> ${ST.statsYear}年${ST.statsMonth}月 <button class="btn btn-outline btn-sm" onclick="MS.shiftMonth(1)">▶</button></div>`;
+    else if(period==='year')h+=`<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:12px"><button class="btn btn-outline btn-sm" onclick="ST.statsYear--;MS.render()">◀</button> ${ST.statsYear}年 <button class="btn btn-outline btn-sm" onclick="ST.statsYear++;MS.render()">▶</button></div>`;
+
+    h+=`<div id="stats-content">`+(sub==='time'?MS.renderTimeStats():MS.renderBillStats())+`</div>`;
+    document.getElementById('pane-stats').innerHTML=h;
+    if(sub==='time'){setTimeout(()=>MS.renderCharts(),100);if(period==='day')setTimeout(()=>MS.renderTimeline(),200)}
+    else setTimeout(()=>MS.renderBillCharts(),100);
+  },
+  shiftDate(d){const dt=U.pd(ST.statsDate);dt.setDate(dt.getDate()+d);ST.statsDate=U.ds(dt);MS.render()},
+  shiftMonth(d){ST.statsMonth+=d;if(ST.statsMonth>12){ST.statsMonth=1;ST.statsYear++}if(ST.statsMonth<1){ST.statsMonth=12;ST.statsYear--}MS.render()},
+  getTimeData(){
+    const period=ST.statsPeriod,trs=S.tr(),tcs=S.tc();
+    let filtered=[];
+    if(period==='day'){filtered=trs.filter(r=>r.date===ST.statsDate)}
+    else if(period==='month'){const m=U.p(ST.statsMonth),y=ST.statsYear;filtered=trs.filter(r=>r.date.startsWith(`${y}-${m}`))}
+    else if(period==='year'){filtered=trs.filter(r=>r.date.startsWith(`${ST.statsYear}`))}
+    else{const today=U.today();const start=U.pd(today);start.setDate(start.getDate()-start.getDay());const end=new Date(start);end.setDate(end.getDate()+6);filtered=trs.filter(r=>r.date>=U.ds(start)&&r.date<=U.ds(end))}
+    const byCat={};tcs.forEach(c=>byCat[c.id]=0);let total=0;
+    filtered.forEach(r=>{const d=U.t2m(r.endTime)-U.t2m(r.startTime);byCat[r.categoryId]=(byCat[r.categoryId]||0)+d;total+=d});
+    return{byCat,total,tcs,records:filtered};
+  },
+  getBillData(){
+    const period=ST.statsPeriod,bls=S.bl(),bcs=S.bc();
+    let filtered=[];
+    if(period==='day'){filtered=bls.filter(b=>b.date===ST.statsDate)}
+    else if(period==='month'){const m=U.p(ST.statsMonth),y=ST.statsYear;filtered=bls.filter(b=>b.date.startsWith(`${y}-${m}`))}
+    else if(period==='year'){filtered=bls.filter(b=>b.date.startsWith(`${ST.statsYear}`))}
+    else{const today=U.today();const start=U.pd(today);start.setDate(start.getDate()-start.getDay());const end=new Date(start);end.setDate(end.getDate()+6);filtered=bls.filter(b=>b.date>=U.ds(start)&&b.date<=U.ds(end))}
+    const byCat={};bcs.forEach(c=>byCat[c.id]=0);let total=0;
+    filtered.forEach(b=>{byCat[b.categoryId]=(byCat[b.categoryId]||0)+(b.amount||0);total+=(b.amount||0)});
+    return{byCat,total,bcs,records:filtered};
+  },
+  renderTimeStats(){
+    const d=MS.getTimeData();
+    let h=`<div class="summary-row">`;
+    d.tcs.forEach(c=>{h+=`<div class="summary-item"><span style="color:${c.color}">${c.icon}</span> ${c.name}<br><strong>${U.fm(d.byCat[c.id])}</strong></div>`});
+    h+=`</div><div style="text-align:center;font-weight:700;margin-bottom:12px">总计：${U.fm(d.total)} · ${d.records.length}条记录</div>
+    <div class="chart-wrap"><canvas id="chartTimePie"></canvas></div>
+    <div class="chart-wrap"><canvas id="chartTimeBar"></canvas></div>`;
+    if(ST.statsPeriod==='day')h+=`<div class="card"><h3>🕐 时间轴</h3><canvas id="timelineCanvas" class="timeline-canvas"></canvas></div>`;
+    return h;
+  },
+  renderBillStats(){
+    const d=MS.getBillData();
+    let h=`<div class="summary-row">`;
+    d.bcs.forEach(c=>{h+=`<div class="summary-item"><span style="color:${c.color}">${c.icon}</span> ${c.name}<br><strong>¥${(d.byCat[c.id]||0).toFixed(2)}</strong></div>`});
+    h+=`</div><div style="text-align:center;font-weight:700;margin-bottom:12px">总计：¥${d.total.toFixed(2)} · ${d.records.length}笔</div>
+    <div class="chart-wrap"><canvas id="chartBillPie"></canvas></div>
+    <div class="chart-wrap"><canvas id="chartBillBar"></canvas></div>`;
+    return h;
+  },
+  renderCharts(){
+    const d=MS.getTimeData();
+    // destroy old
+    ['timePie','timeBar'].forEach(k=>{if(ST.chartInstances[k]){ST.chartInstances[k].destroy();ST.chartInstances[k]=null}});
+    const labels=d.tcs.filter(c=>d.byCat[c.id]>0).map(c=>c.icon+' '+c.name);
+    const values=d.tcs.filter(c=>d.byCat[c.id]>0).map(c=>Math.round(d.byCat[c.id]/60*10)/10);
+    const colors=d.tcs.filter(c=>d.byCat[c.id]>0).map(c=>c.color);
+    if(labels.length===0)return;
+    // pie
+    const pctx=document.getElementById('chartTimePie');if(!pctx)return;
+    ST.chartInstances.timePie=new Chart(pctx,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:colors,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:ctx=>`${ctx.label}: ${ctx.raw}h`}}}}});
+    // bar
+    const bctx=document.getElementById('chartTimeBar');if(!bctx)return;
+    ST.chartInstances.timeBar=new Chart(bctx,{type:'bar',data:{labels,datasets:labels.map((l,i)=>({label:l,data:[values[i]],backgroundColor:colors[i]}))},options:{responsive:true,maintainAspectRatio:false,scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,title:{display:true,text:'小时'}}},plugins:{tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.raw}h`}}}}});
+  },
+  renderBillCharts(){
+    const d=MS.getBillData();
+    ['billPie','billBar'].forEach(k=>{if(ST.chartInstances[k]){ST.chartInstances[k].destroy();ST.chartInstances[k]=null}});
+    const labels=d.bcs.filter(c=>(d.byCat[c.id]||0)>0).map(c=>c.icon+' '+c.name);
+    const values=d.bcs.filter(c=>(d.byCat[c.id]||0)>0).map(c=>Math.round((d.byCat[c.id]||0)*100)/100);
+    const colors=d.bcs.filter(c=>(d.byCat[c.id]||0)>0).map(c=>c.color);
+    if(labels.length===0)return;
+    const pctx=document.getElementById('chartBillPie');if(!pctx)return;
+    ST.chartInstances.billPie=new Chart(pctx,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:colors,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:ctx=>`${ctx.label}: ¥${ctx.raw}`}}}}});
+    const bctx=document.getElementById('chartBillBar');if(!bctx)return;
+    ST.chartInstances.billBar=new Chart(bctx,{type:'bar',data:{labels,datasets:[{label:'支出',data:values,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true,title:{display:true,text:'元'}}},plugins:{legend:{display:false}}}});
+  },
+  renderTimeline(){
+    const canvas=document.getElementById('timelineCanvas');if(!canvas)return;
+    const dpr=window.devicePixelRatio||1,rect=canvas.getBoundingClientRect();
+    canvas.width=rect.width*dpr;canvas.height=480*dpr;
+    const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+    const W=rect.width,H=480,PL=42,PR=8,PT=8,PB=16;const cw=W-PL-PR,ch=H-PT-PB;
+    ctx.clearRect(0,0,W,H);
+
+    // grid
+    for(let h=0;h<=24;h++){
+      const y=PT+h*(ch/24);
+      ctx.strokeStyle=h%3===0?'#ccc':'#eee';ctx.lineWidth=h%3===0?1:.5;
+      ctx.beginPath();ctx.moveTo(PL,y);ctx.lineTo(W-PR,y);ctx.stroke();
+      if(h%3===0){ctx.fillStyle='#888';ctx.font='10px system-ui';ctx.textAlign='right';ctx.fillText(U.p(h)+':00',PL-6,y+3)}
+    }
+    // records
+    const trs=MS.getTimeData().records,tcs=S.tc();
+    const sorted=trs.map(r=>{const s=U.t2m(r.startTime),e=U.t2m(r.endTime);return{...r,startMin:s,endMin:e,cat:tcs.find(c=>c.id===r.categoryId)||{color:'#999',name:'?'}}}).sort((a,b)=>a.startMin-b.startMin);
+    // overlap detection (simplified)
+    const lanes=[];let maxLane=0;
+    sorted.forEach(r=>{
+      let lane=0;while(lanes.some(l=>l.endMin>r.startMin&&l.lane===lane))lane++;
+      lanes.push({endMin:r.endMin,lane,rec:r});maxLane=Math.max(maxLane,lane+1);
+    });
+    lanes.forEach(l=>{
+      const r=l.rec,ln=l.lane,tl=maxLane;
+      const y1=PT+r.startMin/60*ch/24,y2=PT+r.endMin/60*ch/24;
+      const lw=cw/tl,x=PL+ln*lw+2,w=lw-4,h=Math.max(y2-y1,3);
+      ctx.fillStyle=r.cat.color+'CC';ctx.strokeStyle=r.cat.color;
+      ctx.beginPath();ctx.roundRect(x,y1,w,h,3);ctx.fill();ctx.stroke();
+      if(h>20){ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.fillText(r.cat.icon+r.cat.name,x+4,y1+14)}
+      if(h>35){ctx.fillStyle='#fff';ctx.font='9px system-ui';ctx.fillText(r.startTime+'-'+r.endTime,x+4,y1+28)}
+      // store click region
+      r._click={x,y1,w,h};
+    });
+    canvas.onclick=function(e){const rect=canvas.getBoundingClientRect();const cx=e.clientX-rect.left,cy=e.clientY-rect.top;lanes.forEach(l=>{const r=l.rec;if(r._click&&cx>=r._click.x&&cx<=r._click.x+r._click.w&&cy>=r._click.y1&&cy<=r._click.y1+r._click.h){toast(`${r.cat.icon} ${r.cat.name}: ${r.startTime}-${r.endTime}\n${U.esc(r.notes||'')}`,'info')}})};
+  }
+};
+
+// ============================================================
+// MODULE: TEMPLATES
+// ============================================================
+const MT={
+  render(){return''}, // rendered in settings
+  renderInSettings(){
+    const tps=S.tp(),tcs=S.tc();let h=`<div style="margin-bottom:10px"><button class="btn btn-primary btn-sm" onclick="MT.add()">+ 新建模板</button></div>`;
+    if(tps.length===0)h+=`<div style="color:var(--text2);text-align:center;padding:16px">暂无定期模板</div>`;
+    tps.forEach(t=>{
+      const c=tcs.find(x=>x.id===t.categoryId)||{name:'?',color:'#999'};
+      h+=`<div class="card" style="border-left:3px solid ${c.color}">
+        <div style="display:flex;justify-content:space-between;align-items:center"><strong>${U.esc(t.name)}</strong><span style="font-size:.75rem;color:var(--text2)">每周${DAY_NAMES[t.dayOfWeek]} ${t.startTime}-${t.endTime}</span></div>
+        <div style="font-size:.78rem;color:var(--text2);margin:4px 0">${t.weekStart} ~ ${t.weekEnd} · ${c.icon} ${c.name} · <span style="color:${t.isActive?'var(--success)':'var(--text2)'}">${t.isActive?'启用':'禁用'}</span></div>
+        <div style="display:flex;gap:4px">
+          <button class="btn btn-outline btn-xs" onclick="MT.toggle('${t.id}')">${t.isActive?'禁用':'启用'}</button>
+          <button class="btn btn-outline btn-xs" onclick="MT.edit('${t.id}')">✏️</button>
+          <button class="btn btn-outline btn-xs" onclick="MT.remove('${t.id}')" style="color:var(--danger)">🗑️</button>
+        </div>
+      </div>`;
+    });
+    return h;
+  },
+  add(editId){
+    let t={name:'',dayOfWeek:1,startTime:'09:00',endTime:'10:30',categoryId:S.tc()[0]?.id||'',weekStart:U.today(),weekEnd:'',notes:'',isActive:true};
+    if(editId){const ft=S.tp().find(x=>x.id===editId);if(ft)t=ft}
+    if(!t.weekEnd){const d=new Date();d.setMonth(d.getMonth()+5);t.weekEnd=U.ds(d)}
+    const tcs=S.tc();
+    showModal(`<h3>${editId?'编辑':'新建'}模板</h3>
+      <div class="form-group"><label>名称</label><input id="tpName" value="${U.esc(t.name)}" maxlength="100"></div>
+      <div class="form-row"><div class="form-group"><label>星期</label><select id="tpDow">${DAY_NAMES.map((n,i)=>`<option value="${i}" ${t.dayOfWeek===i?'selected':''}>周${n}</option>`).join('')}</select></div><div class="form-group"><label>分类</label><select id="tpCat">${tcs.map(c=>`<option value="${c.id}" ${t.categoryId===c.id?'selected':''}>${c.icon} ${c.name}</option>`).join('')}</select></div></div>
+      <div class="form-row"><div class="form-group"><label>开始时间</label><input id="tpStart" type="time" value="${t.startTime}"></div><div class="form-group"><label>结束时间</label><input id="tpEnd" type="time" value="${t.endTime}"></div></div>
+      <div class="form-row"><div class="form-group"><label>开始周</label><input id="tpWs" type="date" value="${t.weekStart}"></div><div class="form-group"><label>结束周</label><input id="tpWe" type="date" value="${t.weekEnd}"></div></div>
+      <div class="modal-actions"><button class="btn btn-outline" onclick="hideModal()">取消</button><button class="btn btn-primary" onclick="MT.save('${editId||''}')">保存</button></div>`);
+  },
+  edit(id){MT.add(id)},
+  save(eid){
+    const data={name:document.getElementById('tpName').value.trim(),dayOfWeek:parseInt(document.getElementById('tpDow').value),startTime:document.getElementById('tpStart').value,endTime:document.getElementById('tpEnd').value,categoryId:document.getElementById('tpCat').value,weekStart:document.getElementById('tpWs').value,weekEnd:document.getElementById('tpWe').value,isActive:true,notes:''};
+    if(!data.name){toast('请输入名称','error');return}
+    const tps=S.tp();
+    if(eid){const i=tps.findIndex(x=>x.id===eid);if(i>=0){tps[i]={...tps[i],...data,updatedAt:new Date().toISOString()}}}
+    else{tps.push({id:U.id('tp_'),...data,createdAt:new Date().toISOString()})}
+    S.su('templates',tps);hideModal();MSt.render();toast('模板已保存','success');
+  },
+  toggle(id){const tps=S.tp();const t=tps.find(x=>x.id===id);if(t){t.isActive=!t.isActive;S.su('templates',tps)}MSt.render()},
+  remove(id){if(!confirm('确定删除该模板？'))return;const tps=S.tp().filter(t=>t.id!==id);S.su('templates',tps);MSt.render();toast('已删除','info')}
+};
+
+// ============================================================
+// MODULE: DIARY
+// ============================================================
+const MD={
+  render(){
+    const pwd=S.dpwd();
+    if(!pwd||!ST.diaryUnlocked){
+      let h=`<div style="text-align:center;padding:40px 20px"><div style="font-size:3rem;margin-bottom:16px">🔒</div><h3>日记已加密</h3>`;
+      if(!pwd)h+=`<p style="color:var(--text2);margin:8px 0">首次使用，请设置密码</p><div class="form-group" style="max-width:300px;margin:0 auto"><input id="diaryPwd1" class="pwd-input" type="password" placeholder="设置密码" maxlength="20"></div><div class="form-group" style="max-width:300px;margin:8px auto"><input id="diaryPwd2" class="pwd-input" type="password" placeholder="确认密码" maxlength="20"></div><button class="btn btn-primary" onclick="MD.setPwd()">设置密码</button>`;
+      else h+=`<div class="form-group" style="max-width:300px;margin:8px auto"><input id="diaryPwdIn" class="pwd-input" type="password" placeholder="输入密码" maxlength="20"></div><button class="btn btn-primary" onclick="MD.unlock()">解锁</button>`;
+      h+=`<p style="color:var(--text2);font-size:.7rem;margin-top:16px">⚠️ 密码使用Base64编码存储，仅用于演示，非安全加密</p></div>`;
+      document.getElementById('pane-settings').querySelector('#diary-section').innerHTML=h;
+      return;
+    }
+    // unlocked editor
+    const date=ST.diaryDate||U.today();
+    const dy=S.dy().find(x=>x.date===date)||{date,content:''};
+    const stats=MS.getTimeData();const bstats=MS.getBillData();
+    let h=`<div class="diary-layout">
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+          <button class="btn btn-outline btn-sm" onclick="MD.nav(-1)">◀</button>
+          <span style="font-weight:700">${U.fd(date)}</span>
+          <button class="btn btn-outline btn-sm" onclick="MD.nav(1)">▶</button>
+          <button class="btn btn-outline btn-sm" onclick="ST.diaryDate=U.today();MD.renderPane()">今天</button>
+        </div>
+        <textarea class="diary-editor" id="diaryEditor" placeholder="写点什么...">${U.esc(dy.content||'')}</textarea>
+        <div class="diary-saved" id="diarySaved"></div>
+      </div>
+      <div class="diary-sidebar">
+        <h4>📊 当日用时</h4>`;
+    S.tc().forEach(c=>{h+=`<div style="display:flex;justify-content:space-between;font-size:.8rem"><span>${c.icon} ${c.name}</span><span>${U.fm(stats.byCat[c.id])}</span></div>`});
+    h+=`<div style="font-weight:700;margin-top:4px">总计：${U.fm(stats.total)}</div>
+        <h4 style="margin-top:10px">💰 当日支出</h4>`;
+    S.bc().forEach(c=>{h+=`<div style="display:flex;justify-content:space-between;font-size:.8rem"><span>${c.icon} ${c.name}</span><span>¥${(bstats.byCat[c.id]||0).toFixed(2)}</span></div>`});
+    h+=`<div style="font-weight:700;margin-top:4px">总计：¥${bstats.total.toFixed(2)}</div></div></div>`;
+    document.getElementById('pane-settings').querySelector('#diary-section').innerHTML=h;
+    // auto-save
+    const editor=document.getElementById('diaryEditor');
+    if(editor){
+      editor.addEventListener('input',U.debounce(function(){
+        const content=this.value,date=ST.diaryDate;
+        let dys=S.dy();const i=dys.findIndex(x=>x.date===date);
+        if(i>=0)dys[i]={...dys[i],content,updatedAt:new Date().toISOString()};
+        else dys.push({id:U.id('dy_'),date,content,mood:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+        S.su('diaries',dys);
+        document.getElementById('diarySaved').textContent='✓ 已自动保存 '+new Date().toLocaleTimeString('zh-CN');
+      },1500));
+    }
+  },
+  renderPane(){MD.render()},
+  nav(dir){const d=U.pd(ST.diaryDate);d.setDate(d.getDate()+dir);ST.diaryDate=U.ds(d);MD.render()},
+  setPwd(){
+    const p1=document.getElementById('diaryPwd1')?.value,p2=document.getElementById('diaryPwd2')?.value;
+    if(!p1||p1!==p2){toast('密码不匹配或为空','error');return}
+    S.su('diary_pwd',btoa(p1));ST.diaryUnlocked=true;MSt.render();toast('密码已设置','success');
+  },
+  unlock(){
+    const input=document.getElementById('diaryPwdIn')?.value;
+    if(btoa(input)===S.dpwd()){ST.diaryUnlocked=true;MSt.render();toast('已解锁','success')}
+    else{toast('密码错误','error')}
+  },
+  lock(){ST.diaryUnlocked=false;MSt.render();toast('已锁定','info')}
+};
+
+// ============================================================
+// MODULE: AI PLANNER
+// ============================================================
+const MA={
+  render(){
+    let h=`<h3>🤖 AI 智能规划</h3>
+    <div class="card">
+      <div class="form-group"><label>项目名称</label><input id="aiName" placeholder="如：复习期末考试"></div>
+      <div class="form-row"><div class="form-group"><label>总预估时长(小时)</label><input id="aiHours" type="number" value="20" min="1"></div><div class="form-group"><label>截止日期</label><input id="aiDeadline" type="date" value="${U.today()}"></div></div>
+      <div class="form-group"><label>每日可用时段（用逗号分隔多个时段）</label><input id="aiSlots" value="19:00-22:00" placeholder="如：19:00-22:00, 或 9:00-12:00,14:00-18:00"></div>
+      <button class="btn btn-primary btn-block" onclick="MA.generate()">🚀 生成方案</button>
+    </div>
+    <div id="ai-results"></div>
+    <div id="ai-history"></div>`;
+    document.getElementById('pane-settings').querySelector('#ai-section').innerHTML=h;
+  },
+  generate(){
+    const name=document.getElementById('aiName').value.trim();
+    const hours=parseFloat(document.getElementById('aiHours').value);
+    const deadline=document.getElementById('aiDeadline').value;
+    const slotsStr=document.getElementById('aiSlots').value.trim();
+    if(!name||!hours||!deadline){toast('请填写完整信息','error');return}
+    const slots=slotsStr.split(',').map(s=>{const[p,q]=s.trim().split('-');return{start:p||'19:00',end:q||'22:00'}}).filter(s=>s.start&&s.end);
+    if(slots.length===0){toast('请填写有效时段','error');return}
+    // compute working days
+    const today=new Date(),end=U.pd(deadline);
+    const days=[];let cur=new Date(today);
+    while(cur<=end){
+      if(cur.getDay()!==0&&cur.getDay()!==6)days.push(new Date(cur));
+      cur.setDate(cur.getDate()+1);
+    }
+    if(days.length===0){toast('截止日期前无可用工作日','error');return}
+    const dailyMax=slots.reduce((s,sl)=>s+(U.t2m(sl.end)-U.t2m(sl.start))/60,0);
+    const minDays=Math.ceil(hours/dailyMax);
+    if(minDays>days.length){toast(`需要至少${minDays}个工作日，但仅有${days.length}天可用`,'error');return}
+    const usedDays=days.slice(0,Math.min(days.length,minDays));
+
+    function genPlan(mode){
+      const sched=[];let rem=hours;
+      const ws=usedDays.map((d,i)=>{
+        const w=mode==='front'?(usedDays.length-i):mode==='back'?(i+1):1;
+        return{date:U.ds(d),weight:w};
+      });
+      const totalW=ws.reduce((s,w)=>s+w.weight,0);
+      ws.forEach((w,i)=>{
+        const target=i===ws.length-1?rem:Math.min(dailyMax,Math.round(hours*w.weight/totalW*10)/10);
+        const hh=Math.max(0.5,Math.min(target,rem));
+        sched.push({date:w.date,startTime:slots[0].start,endTime:U.m2t(U.t2m(slots[0].start)+Math.floor(hh*60)),hours:Math.round(hh*10)/10});
+        rem-=hh;
+      });
+      return sched.filter(s=>s.hours>0);
+    }
+
+    const plans=[
+      {name:'均匀分配',desc:'每天分配相近的时长',schedule:genPlan('even')},
+      {name:'前重后轻',desc:'前期多投入，后期减负',schedule:genPlan('front')},
+      {name:'前轻后重',desc:'前期少投入，冲刺在后期',schedule:genPlan('back')}
+    ];
+    const aiPlans=S.ai();
+    const aiId=U.id('ai_');
+    aiPlans.push({id:aiId,projectName:name,totalHours:hours,dailySlots:slots,deadline,generatedPlans:plans,selectedPlanIndex:null,appliedDate:null,createdAt:new Date().toISOString()});
+    S.su('ai_plans',aiPlans);
+
+    let rh=`<h4 style="margin-top:16px">📋 生成方案</h4>`;
+    plans.forEach((p,i)=>{
+      rh+=`<div class="ai-plan-card" onclick="MA.selectPlan('${aiId}',${i})" id="ai-plan-${i}">
+        <h4>方案${i+1}：${p.name}</h4><p style="font-size:.8rem;color:var(--text2)">${p.desc} · 共${p.schedule.length}天</p>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${p.schedule.slice(0,5).map(s=>`<span class="ai-day-slot">${s.date.slice(5)} ${s.startTime} ${s.hours}h</span>`).join('')}${p.schedule.length>5?`<span class="ai-day-slot">+${p.schedule.length-5}天</span>`:''}</div>
+      </div>`;
+    });
+    rh+=`<button class="btn btn-success btn-block" id="btnApplyAI" style="display:none;margin-top:8px" onclick="MA.apply('${aiId}')">✅ 应用到日历</button>`;
+    document.getElementById('ai-results').innerHTML=rh;
+    ST._aiSelectedId=aiId;ST._aiSelectedIdx=null;
+  },
+  selectPlan(aiId,idx){
+    ST._aiSelectedId=aiId;ST._aiSelectedIdx=idx;
+    document.querySelectorAll('.ai-plan-card').forEach(c=>c.classList.remove('selected'));
+    const el=document.getElementById('ai-plan-'+idx);if(el)el.classList.add('selected');
+    const btn=document.getElementById('btnApplyAI');if(btn)btn.style.display='block';
+    const aips=S.ai();const ap=aips.find(x=>x.id===aiId);if(ap){ap.selectedPlanIndex=idx;S.su('ai_plans',aips)}
+  },
+  apply(aiId){
+    const aips=S.ai();const ap=aips.find(x=>x.id===aiId);
+    if(!ap||ap.selectedPlanIndex===null){toast('请先选择方案','error');return}
+    const plan=ap.generatedPlans[ap.selectedPlanIndex];
+    const pls=S.pl(),trs=S.tr();
+    plan.schedule.forEach(s=>{
+      pls.push({id:U.id('pl_'),date:s.date,title:`[AI] ${ap.projectName}`,time:s.startTime,completed:false,completedAt:null,source:'ai',templateId:null,deferredFrom:null,deferredCount:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+      trs.push({id:U.id('tr_'),date:s.date,startTime:s.startTime,endTime:s.endTime,categoryId:S.tc()[0]?.id||'tc_work',notes:`[AI] ${ap.projectName}`,source:'ai',templateId:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+    });
+    S.su('plans',pls);S.su('time_records',trs);
+    ap.appliedDate=U.today();S.su('ai_plans',aips);
+    toast(`已添加${plan.schedule.length}天计划到日历`,'success');
+    document.getElementById('ai-results').innerHTML='<div style="text-align:center;color:var(--success);padding:16px">✅ 方案已应用到日历！</div>';
+  }
+};
+
+// ============================================================
+// MODULE: SETTINGS
+// ============================================================
+const MSt={
+  render(){
+    const u=S.curUser(),users=S.users(),tcs=S.tc(),bcs=S.bc();
+    let h=`
+    <div class="setting-section"><h3>👤 用户</h3>
+      <div class="setting-row"><span>当前用户</span><strong>${U.esc(u?.name||'无')}</strong></div>
+      <div style="margin-top:8px"><button class="btn btn-primary btn-sm" onclick="MSt.addUser()">+ 添加用户</button>
+      ${users.map(x=>x.id!==(u?.id||'')?`<button class="btn btn-outline btn-sm" style="margin-left:4px" onclick="MSt.switchUser('${x.id}')">切换: ${U.esc(x.name)}</button>`:'').join('')}</div>
+    </div>
+    <div class="setting-section"><h3>⏱️ 时间分类</h3><div class="cat-chips">${tcs.map(c=>`<span class="cat-chip" style="background:${c.color}" onclick="MSt.editCat('time','${c.id}')">${c.icon} ${c.name}</span>`).join('')}<span class="cat-chip" style="background:#ccc;color:#333" onclick="MSt.addCat('time')">+ 添加</span></div></div>
+    <div class="setting-section"><h3>💰 账单分类</h3><div class="cat-chips">${bcs.map(c=>`<span class="cat-chip" style="background:${c.color}" onclick="MSt.editCat('bill','${c.id}')">${c.icon} ${c.name}</span>`).join('')}<span class="cat-chip" style="background:#ccc;color:#333" onclick="MSt.addCat('bill')">+ 添加</span></div></div>
+    <div class="setting-section"><h3>🔄 定期模板</h3><div id="templates-in-settings">${MT.renderInSettings()}</div></div>
+    <div class="setting-section" id="diary-section"><h3>📔 日记</h3>${MD.renderInSettings?MD.renderInSettings():''}</div>
+    <div class="setting-section" id="ai-section"><h3>🤖 AI规划</h3><button class="btn btn-primary btn-block" onclick="MA.render()">进入AI规划器</button></div>
+    <div class="setting-section"><h3>🔒 日记密码</h3><button class="btn btn-outline btn-sm" onclick="MSt.changePwd()">修改密码</button> <button class="btn btn-outline btn-sm" onclick="MD.lock()">锁定日记</button></div>
+    <div class="setting-section"><h3>💾 数据管理</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" onclick="MSt.exportData()">📤 导出全部</button>
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('importFile').click()">📥 导入</button>
+        <button class="btn btn-danger btn-sm" onclick="if(confirm('确定删除所有数据？不可恢复！')){localStorage.clear();location.reload()}">⚠️ 清除</button>
+        <input type="file" id="importFile" accept=".json" class="hidden" onchange="MSt.importData(this)">
+      </div>
+    </div>`;
+    document.getElementById('pane-settings').innerHTML=h;
+    // re-render diary & AI sections
+    setTimeout(()=>{
+      if(document.getElementById('diary-section'))MD.render();
+      if(document.getElementById('ai-section')&&document.querySelector('#ai-section button')){}
+    },50);
+  },
+  addUser(){
+    showModal(`<h3>添加用户</h3><div class="form-group"><label>用户名</label><input id="newUserName" maxlength="20"></div><div class="modal-actions"><button class="btn btn-outline" onclick="hideModal()">取消</button><button class="btn btn-primary" onclick="MSt.saveUser()">创建</button></div>`);
+  },
+  saveUser(){
+    const name=document.getElementById('newUserName').value.trim();if(!name){toast('请输入用户名','error');return}
+    const users=S.users();users.push({id:U.id('u_'),name,createdAt:new Date().toISOString()});
+    S.s('users',users);const nu=users[users.length-1];S.s('active_user_id',nu.id);
+    hideModal();MSt.render();MH.render();toast(`用户"${name}"已创建`,'success');
+  },
+  switchUser(uid){S.s('active_user_id',uid);ST.diaryUnlocked=false;switchTab('settings');toast('已切换用户','info')},
+  addCat(type){
+    showModal(`<h3>添加${type==='time'?'时间':'账单'}分类</h3>
+      <div class="form-group"><label>名称</label><input id="catName" maxlength="10"></div>
+      <div class="form-group"><label>图标(emoji)</label><input id="catIcon" value="📌" maxlength="2"></div>
+      <div class="form-group"><label>颜色</label><input id="catColor" type="color" value="#4A90D9"></div>
+      <div class="modal-actions"><button class="btn btn-outline" onclick="hideModal()">取消</button><button class="btn btn-primary" onclick="MSt.saveCat('${type}')">添加</button></div>`);
+  },
+  editCat(type,id){
+    const cats=type==='time'?S.tc():S.bc();const c=cats.find(x=>x.id===id);if(!c)return;
+    showModal(`<h3>编辑分类</h3>
+      <div class="form-group"><label>名称</label><input id="catName" value="${U.esc(c.name)}" maxlength="10"></div>
+      <div class="form-group"><label>图标(emoji)</label><input id="catIcon" value="${c.icon}" maxlength="2"></div>
+      <div class="form-group"><label>颜色</label><input id="catColor" type="color" value="${c.color}"></div>
+      <div class="modal-actions"><button class="btn btn-outline" onclick="hideModal()">取消</button><button class="btn btn-primary" onclick="MSt.saveCat('${type}','${id}')">保存</button><button class="btn btn-danger" onclick="MSt.delCat('${type}','${id}')">删除</button></div>`);
+  },
+  saveCat(type,editId){
+    const name=document.getElementById('catName').value.trim();if(!name){toast('请输入名称','error');return}
+    const icon=document.getElementById('catIcon').value||'📌',color=document.getElementById('catColor').value;
+    const key=type==='time'?'time_categories':'bill_categories';
+    const cats=S.gu(key,[]);
+    if(editId){const c=cats.find(x=>x.id===editId);if(c){c.name=name;c.icon=icon;c.color=color}}
+    else{cats.push({id:U.id(type==='time'?'tc_':'bc_'),name,color,icon,order:cats.length})}
+    S.su(key,cats);hideModal();MSt.render();toast('已保存','success');
+  },
+  delCat(type,id){if(!confirm('删除此分类？相关记录将保留但显示为未知。'))return;const key=type==='time'?'time_categories':'bill_categories';const cats=S.gu(key,[]).filter(c=>c.id!==id);S.su(key,cats);hideModal();MSt.render();toast('已删除','info')},
+  changePwd(){
+    showModal(`<h3>修改日记密码</h3><div class="form-group"><label>原密码</label><input id="oldPwd" type="password" maxlength="20"></div><div class="form-group"><label>新密码</label><input id="newPwd1" type="password" maxlength="20"></div><div class="form-group"><label>确认新密码</label><input id="newPwd2" type="password" maxlength="20"></div><div class="modal-actions"><button class="btn btn-outline" onclick="hideModal()">取消</button><button class="btn btn-primary" onclick="MSt.savePwd()">保存</button></div>`);
+  },
+  savePwd(){
+    const oldP=document.getElementById('oldPwd').value,n1=document.getElementById('newPwd1').value,n2=document.getElementById('newPwd2').value;
+    const cur=S.dpwd();
+    if(cur&&btoa(oldP)!==cur){toast('原密码错误','error');return}
+    if(!n1||n1!==n2){toast('新密码不匹配','error');return}
+    S.su('diary_pwd',btoa(n1));hideModal();toast('密码已修改','success');
+  },
+  exportData(){
+    const exp={version:'1.0.0',exportedAt:new Date().toISOString(),activeUserId:S.uid(),users:S.users(),userData:{}};
+    S.users().forEach(u=>{exp.userData[u.id]=S.allUserData(u.id)});
+    const json=JSON.stringify(exp,null,2),blob=new Blob([json],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=`lifeboard_${U.today()}.json`;a.click();URL.revokeObjectURL(url);toast('导出成功','success');
+  },
+  importData(input){
+    const file=input.files[0];if(!file)return;
+    const reader=new FileReader();
+    reader.onload=function(e){
+      try{
+        const data=JSON.parse(e.target.result);
+        if(!data.version||!data.users){toast('文件格式不正确','error');return}
+        if(!confirm(`导入${data.users.length}个用户的数据？现有数据将被覆盖。`))return;
+        S.s('users',data.users);S.s('active_user_id',data.activeUserId);
+        Object.entries(data.userData).forEach(([uid,ud])=>{Object.entries(ud).forEach(([k,v])=>{if(v!==null&&v!==undefined)S.s(k+'_'+uid,v)})});
+        toast('导入成功，即将刷新','success');setTimeout(()=>location.reload(),1000);
+      }catch(err){toast('导入失败：'+err.message,'error')}
+    };
+    reader.readAsText(file);input.value='';
+  }
+};
+
+// ============================================================
+// INIT
+// ============================================================
+(function init(){
+  // seed default user if none
+  const users=S.users();
+  if(users.length===0){users.push({id:U.id('u_'),name:'默认用户',createdAt:new Date().toISOString()});S.s('users',users);S.s('active_user_id',users[0].id)}
+  if(!S.uid()&&users.length>0)S.s('active_user_id',users[0].id);
+
+  // resume timer
+  const tm=S.tm();
+  if(tm&&tm.running){
+    const elapsed=Math.floor((Date.now()-tm.startTimestamp)/1000)+ (tm.accumulatedSeconds||0);
+    ST.timerInterval=setInterval(()=>{
+      const t2=S.tm();if(!t2||!t2.running){clearInterval(ST.timerInterval);return}
+      const e=Math.floor((Date.now()-t2.startTimestamp)/1000);
+      const d=document.getElementById('timerDisplay');if(d)d.textContent=MR.fmtElapsed(e);
+    },500);
+  }
+
+  // bottom nav
+  document.querySelectorAll('#bottom-nav .nav-item').forEach(item=>{item.addEventListener('click',()=>switchTab(item.dataset.tab))});
+  // open sheet close
+  document.getElementById('sheet').addEventListener('click',function(e){if(e.target===this)hideSheet()});
+
+  // initial render
+  document.getElementById('headerDate').textContent=U.fd(U.today());
+  MH.render();
+
+  // === PWA: Service Worker ===
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      console.log('SW registered:',reg.scope);
+    }).catch(err=>console.log('SW registration failed:',err));
+  }
+
+  // === PWA: Install Prompt ===
+  let deferredPrompt=null;
+  window.addEventListener('beforeinstallprompt',(e)=>{
+    e.preventDefault();deferredPrompt=e;
+    const btn=document.createElement('button');
+    btn.textContent='📲 安装应用';
+    btn.className='btn btn-primary btn-sm';
+    btn.style.cssText='position:fixed;bottom:80px;right:16px;z-index:500;box-shadow:0 4px 12px rgba(0,0,0,.3);border-radius:20px;animation:slideIn .3s ease';
+    btn.onclick=async()=>{
+      if(!deferredPrompt)return;
+      deferredPrompt.prompt();
+      const{outcome}=await deferredPrompt.userChoice;
+      console.log('Install:',outcome);
+      deferredPrompt=null;btn.remove();
+    };
+    document.body.appendChild(btn);
+    setTimeout(()=>{if(deferredPrompt)btn.style.opacity='1'},3000);
+  });
+  window.addEventListener('appinstalled',()=>{
+    console.log('PWA installed');
+    toast('应用已安装到主屏幕！','success');
+  });
+})();
+</script>
+</body>
+</html>
